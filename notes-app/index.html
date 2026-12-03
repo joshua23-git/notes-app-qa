@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notes App (QA Practice)</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1d2330; --muted:#667085; --accent:#2563eb; --border:#d9dde5; --danger:#c62828; }
+  body.dark { --bg:#14171f; --card:#1e232e; --text:#e8ebf2; --muted:#9aa3b5; --accent:#6ea0ff; --border:#313847; --danger:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; background:var(--card); border-bottom:1px solid var(--border); }
+  h1 { font-size:20px; margin:0; }
+  main { max-width:900px; margin:24px auto; padding:0 16px; display:grid; gap:20px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  input, textarea, select, button { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:6px; padding:8px; }
+  input[type=text], textarea, select, input[type=datetime-local] { width:100%; }
+  textarea { min-height:100px; resize:vertical; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--danger); border-color:var(--danger); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .error { color:var(--danger); font-size:13px; min-height:18px; margin-top:6px; }
+  .note { border:1px solid var(--border); border-radius:8px; padding:12px; margin-top:12px; }
+  .note h3 { margin:0 0 6px; word-break:break-word; }
+  .note p { margin:0 0 8px; white-space:pre-wrap; word-break:break-word; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:10px; background:var(--bg); border:1px solid var(--border); }
+  .reminder { font-size:12px; color:var(--muted); margin-left:8px; }
+  .counter { font-size:12px; color:var(--muted); text-align:right; }
+  #toast { position:fixed; bottom:20px; right:20px; background:var(--accent); color:#fff; padding:10px 14px; border-radius:6px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Notes App</h1>
+  <button id="darkToggle" aria-label="Toggle dark mode">Dark mode</button>
+</header>
+
+<main>
+  <section class="panel">
+    <h2 id="formTitle" style="margin-top:0">New note</h2>
+    <label for="title">Title (max 100 characters)</label>
+    <input type="text" id="title" maxlength="100">
+    <label for="body">Body (max 5000 characters)</label>
+    <textarea id="body" maxlength="5000"></textarea>
+    <div class="counter"><span id="count">0</span> / 5000</div>
+    <div class="row">
+      <div style="flex:1; min-width:160px">
+        <label for="category">Category</label>
+        <select id="category">
+          <option>Personal</option>
+          <option>Work</option>
+          <option>Ideas</option>
+        </select>
+      </div>
+      <div style="flex:1; min-width:200px">
+        <label for="reminder">Reminder (optional)</label>
+        <input type="datetime-local" id="reminder">
+      </div>
+    </div>
+    <div class="error" id="error" role="alert"></div>
+    <div class="row">
+      <button class="primary" id="saveBtn">Save note</button>
+      <button id="cancelBtn" style="display:none">Cancel edit</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <input type="text" id="search" placeholder="Search notes by title or body" style="flex:2; min-width:200px">
+      <select id="filter" style="flex:1; min-width:140px">
+        <option value="All">All categories</option>
+        <option>Personal</option>
+        <option>Work</option>
+        <option>Ideas</option>
+      </select>
+    </div>
+    <div id="list"></div>
+    <div id="empty" style="color:var(--muted); margin-top:12px">No notes found.</div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+const KEY = 'qa_notes_v1';
+const THEME_KEY = 'qa_notes_theme';
+let notes = [];
+let editingId = null;
+
+try { notes = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { notes = []; }
+
+const $ = id => document.getElementById(id);
+const save = () => localStorage.setItem(KEY, JSON.stringify(notes));
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 2500);
+}
+
+function render() {
+  const q = $('search').value.trim().toLowerCase();
+  const cat = $('filter').value;
+  const list = $('list'); list.innerHTML = '';
+  const shown = notes.filter(n =>
+    (cat === 'All' || n.category === cat) &&
+    (!q || n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q)));
+  shown.forEach(n => {
+    const div = document.createElement('div'); div.className = 'note'; div.dataset.id = n.id;
+    const h = document.createElement('h3'); h.textContent = n.title;
+    const p = document.createElement('p'); p.textContent = n.body;
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = n.category;
+    const meta = document.createElement('div'); meta.className = 'row';
+    meta.appendChild(tag);
+    if (n.reminder) {
+      const r = document.createElement('span'); r.className = 'reminder';
+      r.textContent = 'Reminder: ' + n.reminder.replace('T', ' ');
+      meta.appendChild(r);
+    }
+    const edit = document.createElement('button'); edit.textContent = 'Edit'; edit.className = 'edit';
+    edit.onclick = () => startEdit(n.id);
+    const del = document.createElement('button'); del.textContent = 'Delete'; del.className = 'danger delete';
+    del.onclick = () => removeNote(n.id);
+    meta.append(edit, del);
+    div.append(h, p, meta);
+    list.appendChild(div);
+  });
+  $('empty').style.display = shown.length ? 'none' : 'block';
+}
+
+function resetForm() {
+  editingId = null;
+  $('title').value = ''; $('body').value = ''; $('reminder').value = ''; $('category').value = 'Personal';
+  $('count').textContent = '0'; $('error').textContent = '';
+  $('formTitle').textContent = 'New note'; $('saveBtn').textContent = 'Save note';
+  $('cancelBtn').style.display = 'none';
+}
+
+function startEdit(id) {
+  const n = notes.find(x => x.id === id); if (!n) return;
+  editingId = id;
+  $('title').value = n.title; $('body').value = n.body;
+  $('category').value = n.category; $('reminder').value = n.reminder || '';
+  $('count').textContent = n.body.length;
+  $('formTitle').textContent = 'Edit note'; $('saveBtn').textContent = 'Update note';
+  $('cancelBtn').style.display = 'inline-block';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function removeNote(id) {
+  if (!confirm('Delete this note?')) return;
+  notes = notes.filter(n => n.id !== id);
+  save(); render(); toast('Note deleted');
+  if (editingId === id) resetForm();
+}
+
+$('saveBtn').onclick = () => {
+  const title = $('title').value.trim();
+  const body = $('body').value;
+  const reminder = $('reminder').value;
+  if (!title) { $('error').textContent = 'Title is required.'; return; }
+  if (reminder && new Date(reminder) < new Date()) {
+    $('error').textContent = 'Reminder must be in the future.'; return;
+  }
+  $('error').textContent = '';
+  if (editingId) {
+    const n = notes.find(x => x.id === editingId);
+    n.title = title; n.body = body; n.category = $('category').value; n.reminder = reminder;
+    toast('Note updated');
+  } else {
+    notes.unshift({ id: Date.now(), title, body, category: $('category').value, reminder });
+    toast('Note created');
+  }
+  save(); resetForm(); render();
+};
+
+$('cancelBtn').onclick = resetForm;
+$('body').oninput = () => $('count').textContent = $('body').value.length;
+$('search').oninput = render;
+$('filter').onchange = render;
+
+function applyTheme(dark) {
+  document.body.classList.toggle('dark', dark);
+  $('darkToggle').textContent = dark ? 'Light mode' : 'Dark mode';
+}
+try { applyTheme(localStorage.getItem(THEME_KEY) === 'dark'); } catch (e) {}
+$('darkToggle').onclick = () => {
+  const dark = !document.body.classList.contains('dark');
+  applyTheme(dark);
+  try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+};
+
+// Reminder check: fires a toast when a reminder time has passed
+setInterval(() => {
+  const now = new Date();
+  notes.forEach(n => {
+    if (n.reminder && !n.notified && new Date(n.reminder) <= now) {
+      n.notified = true; save(); toast('Reminder: ' + n.title);
+    }
+  });
+}, 15000);
+
+render();
+</script>
+</body>
+</html>

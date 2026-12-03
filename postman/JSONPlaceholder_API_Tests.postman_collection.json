@@ -1,0 +1,187 @@
+{
+  "info": {
+    "name": "JSONPlaceholder API Tests (Notes practice)",
+    "description": "Practice API test collection against https://jsonplaceholder.typicode.com. Treats /posts as 'notes' (title = note title, body = note body). Covers GET, POST, PUT, DELETE with assertions. Note: JSONPlaceholder fakes writes, so POST/PUT/DELETE return realistic responses but nothing is stored.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://jsonplaceholder.typicode.com" },
+    { "key": "noteId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "GET - List all notes",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+            "pm.test('Response time is under 2000 ms', function () { pm.expect(pm.response.responseTime).to.be.below(2000); });",
+            "pm.test('Content-Type is JSON', function () { pm.response.to.have.header('Content-Type', /application\\/json/); });",
+            "pm.test('Response is an array of 100 items', function () {",
+            "  var data = pm.response.json();",
+            "  pm.expect(data).to.be.an('array');",
+            "  pm.expect(data.length).to.eql(100);",
+            "});",
+            "pm.test('Each item has id, title and body', function () {",
+            "  var first = pm.response.json()[0];",
+            "  pm.expect(first).to.have.property('id');",
+            "  pm.expect(first).to.have.property('title');",
+            "  pm.expect(first).to.have.property('body');",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/posts", "host": ["{{baseUrl}}"], "path": ["posts"] }
+      }
+    },
+    {
+      "name": "GET - Single note by id",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+            "pm.test('Returned id matches requested id', function () {",
+            "  pm.expect(pm.response.json().id).to.eql(parseInt(pm.collectionVariables.get('noteId')));",
+            "});",
+            "pm.test('Title is a non-empty string', function () {",
+            "  var t = pm.response.json().title;",
+            "  pm.expect(t).to.be.a('string');",
+            "  pm.expect(t.length).to.be.above(0);",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/posts/{{noteId}}", "host": ["{{baseUrl}}"], "path": ["posts", "{{noteId}}"] }
+      }
+    },
+    {
+      "name": "GET - Filter notes by userId (query param)",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+            "pm.test('All returned items belong to userId 1', function () {",
+            "  var data = pm.response.json();",
+            "  pm.expect(data.length).to.be.above(0);",
+            "  data.forEach(function (n) { pm.expect(n.userId).to.eql(1); });",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/posts?userId=1",
+          "host": ["{{baseUrl}}"],
+          "path": ["posts"],
+          "query": [{ "key": "userId", "value": "1" }]
+        }
+      }
+    },
+    {
+      "name": "GET - Negative: note that does not exist",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 404', function () { pm.response.to.have.status(404); });",
+            "pm.test('Body is an empty object', function () {",
+            "  pm.expect(Object.keys(pm.response.json()).length).to.eql(0);",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/posts/99999", "host": ["{{baseUrl}}"], "path": ["posts", "99999"] }
+      }
+    },
+    {
+      "name": "POST - Create a note",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 201 Created', function () { pm.response.to.have.status(201); });",
+            "pm.test('New id is returned', function () { pm.expect(pm.response.json().id).to.be.a('number'); });",
+            "pm.test('Title and body echo the request', function () {",
+            "  var res = pm.response.json();",
+            "  pm.expect(res.title).to.eql('Team meeting');",
+            "  pm.expect(res.body).to.eql('Discuss Q1 plan');",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json; charset=UTF-8" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Team meeting\",\n  \"body\": \"Discuss Q1 plan\",\n  \"userId\": 1\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/posts", "host": ["{{baseUrl}}"], "path": ["posts"] }
+      }
+    },
+    {
+      "name": "PUT - Update a note",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+            "pm.test('Response reflects updated title', function () {",
+            "  pm.expect(pm.response.json().title).to.eql('Updated title');",
+            "});",
+            "pm.test('Response keeps the same id', function () { pm.expect(pm.response.json().id).to.eql(1); });"
+          ]
+        }
+      }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json; charset=UTF-8" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": 1,\n  \"title\": \"Updated title\",\n  \"body\": \"Updated body text\",\n  \"userId\": 1\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/posts/1", "host": ["{{baseUrl}}"], "path": ["posts", "1"] }
+      }
+    },
+    {
+      "name": "DELETE - Delete a note",
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Status code is 200', function () { pm.response.to.have.status(200); });",
+            "pm.test('Response body is empty object', function () {",
+            "  pm.expect(Object.keys(pm.response.json()).length).to.eql(0);",
+            "});"
+          ]
+        }
+      }],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/posts/1", "host": ["{{baseUrl}}"], "path": ["posts", "1"] }
+      }
+    }
+  ]
+}
